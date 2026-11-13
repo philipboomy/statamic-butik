@@ -7,6 +7,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Cache;
 use Jonassiewertsen\StatamicButik\Http\Models\Variant;
 use Statamic\Facades\Entry;
+use Statamic\Facades\Site;
 use Statamic\Support\Str;
 
 class ReduceProductStock implements ShouldQueue
@@ -25,8 +26,8 @@ class ReduceProductStock implements ShouldQueue
             /**
              * In case the stock ist unlimited, we will not reduce any.
              */
-            if ($product->stock_unlimited) {
-                return;
+            if (! $product || $product->stock_unlimited) {
+                continue;
             }
 
             /**
@@ -100,11 +101,25 @@ class ReduceProductStock implements ShouldQueue
     private function reduceParent($item)
     {
         $product = $this->getProduct($item);
+
+        if (! $product) {
+            return;
+        }
+
         $newStock = $product->stock - $item->quantity;
 
         // Change will be made to the original entry
-        $product = Entry::findBySlug($product->slug, 'products');
-        $product->set('stock', $newStock);
-        $product->save();
+        $entry = Entry::query()
+            ->where('collection', 'products')
+            ->where('slug', $product->slug)
+            ->where('site', Site::current()->handle())
+            ->first();
+
+        if (! $entry) {
+            return;
+        }
+
+        $entry->set('stock', $newStock);
+        $entry->save();
     }
 }
